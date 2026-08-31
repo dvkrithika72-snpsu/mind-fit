@@ -1,0 +1,2082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MindFit - Your AI Fitness Companion</title>
+<!--
+  ╔════════════════════════════════════════════════════════════════════╗
+  ║  MindFit - Mood-Based Fitness Recommender                          ║
+  ║  Single-file web application (no backend required)                 ║
+  ╠════════════════════════════════════════════════════════════════════╣
+  ║  HOW TO EXTEND THE RECOMMENDATION ENGINE:                          ║
+  ║  1. Add new workout templates in the WORKOUT_TEMPLATES array       ║
+  ║  2. Update getRecommendation() function with new rules             ║
+  ║  3. Rules are evaluated top-to-bottom, first match wins            ║
+  ║  4. To swap for ML: replace getRecommendation() with API call      ║
+  ║     or inline TensorFlow.js model inference                        ║
+  ║  5. Biometric thresholds can be tuned in THRESHOLDS constant       ║
+  ╠════════════════════════════════════════════════════════════════════╣
+  ║  PRIVACY: All data stored locally in browser (localStorage)        ║
+  ║  No external servers contacted. Works 100% offline.                ║
+  ╚════════════════════════════════════════════════════════════════════╝
+-->
+<style>
+:root {
+  --primary: #6366f1;
+  --primary-dark: #4f46e5;
+  --secondary: #ec4899;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --bg: #ffffff;
+  --bg-secondary: #f9fafb;
+  --surface: #ffffff;
+  --text: #1f2937;
+  --text-muted: #6b7280;
+  --border: #e5e7eb;
+  --shadow: rgba(0,0,0,0.1);
+  --radius: 12px;
+  --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+[data-theme="dark"] {
+  --primary: #818cf8;
+  --primary-dark: #6366f1;
+  --bg: #111827;
+  --bg-secondary: #1f2937;
+  --surface: #1f2937;
+  --text: #f9fafb;
+  --text-muted: #9ca3af;
+  --border: #374151;
+  --shadow: rgba(0,0,0,0.3);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  transition: background var(--transition), color var(--transition);
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+/* Header */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.logo {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.header-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Buttons */
+.btn {
+  padding: 0.625rem 1.25rem;
+  border: none;
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  background: var(--primary);
+  color: white;
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px var(--shadow);
+}
+
+.btn:active {
+  transform: translateY(0);
+}
+
+.btn-icon {
+  padding: 0.5rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.btn-icon:hover {
+  background: var(--bg-secondary);
+}
+
+.btn-secondary {
+  background: var(--bg-secondary);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-sm {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 1px 3px var(--shadow);
+  transition: all var(--transition);
+}
+
+.card:hover {
+  box-shadow: 0 4px 12px var(--shadow);
+}
+
+.card-header {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Hero Section */
+.hero {
+  text-align: center;
+  padding: 3rem 1rem;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+  color: white;
+  border-radius: var(--radius);
+  margin-bottom: 2rem;
+}
+
+.hero h1 {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+  font-weight: 800;
+}
+
+.hero p {
+  font-size: 1.125rem;
+  opacity: 0.95;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+/* Mood Selector */
+.mood-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.mood-btn {
+  padding: 1.5rem 1rem;
+  background: var(--bg-secondary);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all var(--transition);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+.mood-btn:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+
+.mood-btn.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: white;
+}
+
+.mood-emoji {
+  font-size: 2.5rem;
+}
+
+/* Form Controls */
+.form-group {
+  margin-bottom: 1.5rem;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+.form-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 4px);
+  font-size: 0.9375rem;
+  background: var(--bg);
+  color: var(--text);
+  transition: all var(--transition);
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+.slider {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-secondary);
+  border-radius: 4px;
+  outline: none;
+  -webkit-appearance: none;
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  background: var(--primary);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  background: var(--primary);
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+}
+
+.slider-value {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  background: var(--primary);
+  color: white;
+  border-radius: 1rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin-left: 0.5rem;
+}
+
+/* Toggle Switches */
+.toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.toggle-btn {
+  padding: 0.5rem 1rem;
+  background: var(--bg-secondary);
+  border: 2px solid var(--border);
+  border-radius: 2rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+  transition: all var(--transition);
+  color: var(--text);
+}
+
+.toggle-btn:hover {
+  border-color: var(--primary);
+}
+
+.toggle-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+/* Recommendation Card */
+.recommendation {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(236, 72, 153, 0.1) 100%);
+  border: 2px solid var(--primary);
+  padding: 2rem;
+}
+
+.recommendation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  margin-bottom: 1rem;
+}
+
+.recommendation h3 {
+  font-size: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.workout-meta {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.reason-box {
+  background: var(--surface);
+  border-left: 4px solid var(--primary);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  margin: 1rem 0;
+  font-size: 0.9375rem;
+}
+
+/* Workout Library */
+.workout-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.workout-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.workout-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 16px var(--shadow);
+  border-color: var(--primary);
+}
+
+.workout-card h4 {
+  font-size: 1.125rem;
+  margin-bottom: 0.75rem;
+}
+
+.workout-card p {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+
+/* Guided Workout View */
+.guided-view {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--bg);
+  z-index: 200;
+  display: none;
+  flex-direction: column;
+}
+
+.guided-view.active {
+  display: flex;
+}
+
+.guided-header {
+  padding: 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.guided-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 2rem;
+  text-align: center;
+}
+
+.timer {
+  font-size: 5rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin: 2rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-instruction {
+  font-size: 1.5rem;
+  margin-bottom: 1rem;
+  max-width: 600px;
+}
+
+.step-details {
+  font-size: 1.125rem;
+  color: var(--text-muted);
+  margin-bottom: 2rem;
+}
+
+.guided-controls {
+  display: flex;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 4px;
+  background: var(--bg-secondary);
+  position: relative;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.3s;
+}
+
+/* History Timeline */
+.timeline {
+  margin-top: 1.5rem;
+}
+
+.timeline-item {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.timeline-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  flex-shrink: 0;
+}
+
+.timeline-content {
+  flex: 1;
+}
+
+.timeline-date {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.timeline-title {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.feedback-btns {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+/* Chart */
+.chart-container {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+}
+
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Modal */
+.modal {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 300;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.modal.active {
+  display: flex;
+}
+
+.modal-content {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 2rem;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  position: relative;
+}
+
+.modal-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: transparent;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.modal h2 {
+  margin-bottom: 1rem;
+}
+
+.modal p {
+  margin-bottom: 1rem;
+  line-height: 1.6;
+}
+
+/* Privacy Note */
+.privacy-note {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  padding: 1rem;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+  border-left: 3px solid var(--success);
+  margin: 2rem 0;
+  display: flex;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+/* Responsive Grid */
+.grid {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.grid-3 {
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+}
+
+/* Utilities */
+.hidden {
+  display: none !important;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.mb-1 { margin-bottom: 0.5rem; }
+.mb-2 { margin-bottom: 1rem; }
+.mb-3 { margin-bottom: 1.5rem; }
+.mt-2 { margin-top: 1rem; }
+
+/* Adaptive Messages */
+.adaptive-message {
+  padding: 1rem 1.5rem;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+  margin-bottom: 1.5rem;
+  font-size: 0.9375rem;
+  border-left: 4px solid var(--primary);
+  animation: slideIn 0.5s ease;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .hero h1 {
+    font-size: 1.75rem;
+  }
+  
+  .timer {
+    font-size: 3rem;
+  }
+  
+  .step-instruction {
+    font-size: 1.25rem;
+  }
+  
+  .mood-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  
+  .guided-controls {
+    flex-wrap: wrap;
+  }
+  
+  .workout-library {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .header-content {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  
+  .mood-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Accessibility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header role="banner">
+  <div class="header-content">
+    <div class="logo" role="img" aria-label="MindFit Logo">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+        <circle cx="16" cy="16" r="14" fill="currentColor" opacity="0.2"/>
+        <path d="M16 8c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8zm0 14c-3.3 0-6-2.7-6-6s2.7-6 6-6 6 2.7 6 6-2.7 6-6 6z" fill="currentColor"/>
+        <circle cx="16" cy="16" r="3" fill="currentColor"/>
+      </svg>
+      <span>MindFit</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn-icon" id="themeToggle" aria-label="Toggle dark mode">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z"/>
+        </svg>
+      </button>
+      <button class="btn-icon" id="infoBtn" aria-label="Show information">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="container" role="main">
+  <!-- Hero Section -->
+  <section class="hero" aria-labelledby="hero-title">
+    <h1 id="hero-title">Your Personal Fitness Companion</h1>
+    <p>Intelligent workout recommendations based on your mood, energy, and lifestyle.</p>
+  </section>
+
+  <!-- Adaptive Message -->
+  <div id="adaptiveMessage" class="adaptive-message" role="alert" aria-live="polite"></div>
+
+  <div class="grid grid-2">
+    <!-- Input Section -->
+    <div>
+      <!-- Mood Selector -->
+      <div class="card">
+        <div class="card-header">
+          <span>How are you feeling?</span>
+        </div>
+        <div class="mood-grid" role="radiogroup" aria-label="Select your mood">
+          <button class="mood-btn" data-mood="very-happy" role="radio" aria-checked="false" tabindex="0">
+            <span class="mood-emoji" aria-hidden="true">😄</span>
+            <span>Very Happy</span>
+          </button>
+          <button class="mood-btn" data-mood="happy" role="radio" aria-checked="false" tabindex="-1">
+            <span class="mood-emoji" aria-hidden="true">😊</span>
+            <span>Happy</span>
+          </button>
+          <button class="mood-btn" data-mood="neutral" role="radio" aria-checked="false" tabindex="-1">
+            <span class="mood-emoji" aria-hidden="true">😐</span>
+            <span>Neutral</span>
+          </button>
+          <button class="mood-btn" data-mood="tired" role="radio" aria-checked="false" tabindex="-1">
+            <span class="mood-emoji" aria-hidden="true">😴</span>
+            <span>Tired</span>
+          </button>
+          <button class="mood-btn" data-mood="stressed" role="radio" aria-checked="false" tabindex="-1">
+            <span class="mood-emoji" aria-hidden="true">😰</span>
+            <span>Stressed</span>
+          </button>
+          <button class="mood-btn" data-mood="anxious" role="radio" aria-checked="false" tabindex="-1">
+            <span class="mood-emoji" aria-hidden="true">😟</span>
+            <span>Anxious</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Stress Slider -->
+      <div class="card">
+        <div class="card-header">
+          <span>Stress Level</span>
+          <span class="slider-value" id="stressValue" aria-live="polite">5</span>
+        </div>
+        <input type="range" class="slider" id="stressSlider" min="0" max="10" value="5" 
+               aria-label="Stress level from 0 to 10" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5">
+      </div>
+
+      <!-- Biometric Inputs -->
+      <div class="card">
+        <div class="card-header">
+          <span>Quick Health Check</span>
+          <button class="btn-sm btn-secondary" id="simulateBtn">📊 Simulate Data</button>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="sleepInput">Last night's sleep (hours)</label>
+          <input type="number" class="form-input" id="sleepInput" min="0" max="12" step="0.5" value="7" 
+                 aria-describedby="sleepHelp">
+          <small id="sleepHelp" style="color: var(--text-muted); font-size: 0.8125rem;">Recommended: 7-9 hours</small>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="hrInput">Resting heart rate (bpm)</label>
+          <input type="number" class="form-input" id="hrInput" min="40" max="120" value="70">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="stepsInput">Steps today</label>
+          <input type="number" class="form-input" id="stepsInput" min="0" max="50000" step="100" value="3000">
+        </div>
+      </div>
+
+      <!-- Context Toggles -->
+      <div class="card">
+        <div class="card-header">Time & Preferences</div>
+        <div class="toggle-group" role="group" aria-label="Workout preferences">
+          <button class="toggle-btn" data-toggle="time-10" role="switch" aria-checked="false">⏱ Have 10 min</button>
+          <button class="toggle-btn" data-toggle="time-20" role="switch" aria-checked="false">⏱ Have 20-30 min</button>
+          <button class="toggle-btn" data-toggle="low-intensity" role="switch" aria-checked="false">🌿 Low Intensity</button>
+          <button class="toggle-btn" data-toggle="guided" role="switch" aria-checked="false">🎧 Prefer Guided</button>
+        </div>
+        <div class="form-group mt-2">
+          <label class="form-label" for="contextInput">Additional context (optional)</label>
+          <input type="text" class="form-input" id="contextInput" 
+                 placeholder="e.g., office break, recovering from soreness">
+        </div>
+      </div>
+
+      <button class="btn" id="getRecommendationBtn" style="width: 100%; font-size: 1rem; padding: 1rem;">
+        ✨ Get My Recommendation
+      </button>
+    </div>
+
+    <!-- Recommendation & History -->
+    <div>
+      <!-- Recommendation Card -->
+      <div id="recommendationCard" class="card recommendation hidden">
+        <div class="recommendation-header">
+          <div>
+            <h3 id="recWorkoutName">Loading...</h3>
+            <div class="workout-meta">
+              <span class="meta-item">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                  <path fill-rule="evenodd" d="M8 15A7 7 0 108 1a7 7 0 000 14zm1-7a1 1 0 11-2 0 1 1 0 012 0zm-1-3a1 1 0 00-1 1v2a1 1 0 102 0V6a1 1 0 00-1-1z"/>
+                </svg>
+                <span id="recDuration">15 min</span>
+              </span>
+              <span class="meta-item">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M8 2l1.5 3 3.5.5-2.5 2.5.5 3.5L8 10l-3 1.5.5-3.5L3 5.5 6.5 5 8 2z"/>
+                </svg>
+                <span id="recIntensity">Low</span>
+              </span>
+              <span class="meta-item">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M3 3h10a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V4a1 1 0 011-1z"/>
+                </svg>
+                <span id="recEquipment">None</span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <p id="recDescription">Loading description...</p>
+        <div class="reason-box">
+          <strong>💡 Why this workout?</strong>
+          <p id="recReason">Analyzing your inputs...</p>
+        </div>
+        <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem;">
+          <button class="btn" id="startWorkoutBtn" style="flex: 1;">▶️ Start Workout</button>
+          <button class="btn-secondary btn" id="showStepsBtn">📋 View Steps</button>
+        </div>
+      </div>
+
+      <!-- History Card -->
+      <div class="card">
+        <div class="card-header">
+          <span>History</span>
+          <div style="display: flex; gap: 0.5rem;">
+            <button class="btn-sm btn-secondary" id="exportBtn">💾 Export</button>
+            <button class="btn-sm btn-secondary" id="clearDataBtn">🗑 Clear</button>
+          </div>
+        </div>
+        <div id="historyTimeline" class="timeline"></div>
+        <div class="chart-container">
+          <canvas id="moodChart" width="400" height="200" aria-label="Mood history chart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Workout Library -->
+  <div class="card">
+    <div class="card-header">
+      <span>Workout Library</span>
+      <span style="font-size: 0.875rem; font-weight: 400; color: var(--text-muted);">Browse all workouts</span>
+    </div>
+    <div class="workout-library" id="workoutLibrary"></div>
+  </div>
+
+  <!-- Privacy Note -->
+  <div class="privacy-note">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" style="color: var(--success); flex-shrink: 0;">
+      <path fill-rule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+    </svg>
+    <div>
+      <strong>Privacy First:</strong> All your data is stored locally on your device. We don't send anything to external servers. Your workouts, moods, and health data stay private.
+    </div>
+  </div>
+</main>
+
+<!-- Guided Workout View -->
+<div id="guidedView" class="guided-view" role="dialog" aria-modal="true" aria-labelledby="guided-title">
+  <div class="guided-header">
+    <h2 id="guided-title">Workout in Progress</h2>
+    <button class="btn-icon" id="closeGuidedBtn" aria-label="Close guided workout">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
+      </svg>
+    </button>
+  </div>
+  <div class="progress-bar">
+    <div class="progress-fill" id="workoutProgress"></div>
+  </div>
+  <div class="guided-content">
+    <div class="step-instruction" id="stepInstruction">Get ready to start!</div>
+    <div class="timer" id="timer" aria-live="polite" aria-atomic="true">0:00</div>
+    <div class="step-details" id="stepDetails">Prepare yourself and find a comfortable space</div>
+    <div class="guided-controls">
+      <button class="btn btn-secondary" id="prevStepBtn">⏮ Previous</button>
+      <button class="btn" id="playPauseBtn">⏸ Pause</button>
+      <button class="btn btn-secondary" id="nextStepBtn">Next ⏭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Info Modal -->
+<div id="infoModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal-content">
+    <button class="modal-close" id="closeModalBtn" aria-label="Close modal">&times;</button>
+    <h2 id="modal-title">How MindFit Works</h2>
+    <p><strong>🧠 Intelligent Recommendations</strong></p>
+    <p>MindFit uses a rule-based recommendation engine that considers multiple factors:</p>
+    <ul style="margin-left: 1.5rem; margin-bottom: 1rem;">
+      <li><strong>Mood:</strong> Your emotional state helps us choose the right workout intensity and style</li>
+      <li><strong>Stress Level:</strong> High stress (≥7) triggers calming activities like breathing exercises and yoga</li>
+      <li><strong>Sleep Quality:</strong> Low sleep (<6hrs) suggests restorative, low-intensity workouts</li>
+      <li><strong>Activity Level:</strong> Your daily steps inform whether you need more movement or rest</li>
+      <li><strong>Time Budget:</strong> We match workouts to your available time</li>
+    </ul>
+    
+    <p><strong>🎯 Example Mappings:</strong></p>
+    <ul style="margin-left: 1.5rem; margin-bottom: 1rem;">
+      <li>High stress + anxious → Breathing exercises + gentle yoga</li>
+      <li>Tired + low sleep → Restorative stretching</li>
+      <li>Very happy + low stress → High-energy HIIT or strength training</li>
+      <li>Neutral + low steps → Active walking routine</li>
+    </ul>
+
+    <p><strong>🔒 Privacy & Data</strong></p>
+    <p>All data is stored locally using browser localStorage. Nothing is sent to external servers. You can export your history as CSV or clear all data anytime.</p>
+
+    <p><strong>🎤 Voice Guidance</strong></p>
+    <p>If your browser supports Web Speech API, you'll hear voice cues during guided workouts. This feature degrades gracefully on unsupported browsers.</p>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// CONSTANTS & CONFIGURATION
+// ═══════════════════════════════════════════════════════════════════
+
+const THRESHOLDS = {
+  HIGH_STRESS: 7,
+  LOW_SLEEP: 6,
+  LOW_STEPS: 3000,
+  HIGH_STEPS: 8000,
+  HIGH_HR: 80
+};
+
+// Workout Templates Database
+const WORKOUT_TEMPLATES = [
+  {
+    id: 'breathing-calm',
+    name: 'Deep Breathing & Calm',
+    duration: 10,
+    intensity: 'Very Low',
+    equipment: 'None',
+    description: 'Guided breathing exercises to reduce stress and anxiety. Perfect for high-stress moments.',
+    category: 'breathing',
+    steps: [
+      { name: 'Find Your Space', duration: 30, instruction: 'Sit comfortably with your back straight' },
+      { name: 'Deep Breathing', duration: 240, instruction: 'Breathe in for 4, hold for 4, out for 6. Repeat.' },
+      { name: 'Body Scan', duration: 180, instruction: 'Mentally scan from head to toe, releasing tension' },
+      { name: 'Gratitude Moment', duration: 90, instruction: 'Think of 3 things you\'re grateful for' }
+    ],
+    tags: ['stress', 'anxiety', 'quick']
+  },
+  {
+    id: 'gentle-yoga',
+    name: 'Restorative Yoga Flow',
+    duration: 20,
+    intensity: 'Low',
+    equipment: 'Mat (optional)',
+    description: 'Gentle stretches and poses to restore energy and flexibility. Ideal when tired or recovering.',
+    category: 'yoga',
+    steps: [
+      { name: 'Child\'s Pose', duration: 120, instruction: 'Kneel and fold forward, arms extended. Breathe deeply.' },
+      { name: 'Cat-Cow Stretch', duration: 90, instruction: 'On all fours, alternate arching and rounding your back' },
+      { name: 'Downward Dog', duration: 90, instruction: 'Form an inverted V shape. Press heels toward floor.' },
+      { name: 'Seated Forward Fold', duration: 120, instruction: 'Sit with legs extended, reach toward toes' },
+      { name: 'Supine Twist', duration: 120, instruction: 'Lie on back, bring knees to chest, twist gently' },
+      { name: 'Savasana', duration: 180, instruction: 'Lie flat, relax completely, focus on breath' }
+    ],
+    tags: ['tired', 'recovery', 'flexibility']
+  },
+  {
+    id: 'morning-mobility',
+    name: 'Morning Mobility Routine',
+    duration: 15,
+    intensity: 'Low',
+    equipment: 'None',
+    description: 'Wake up your body with gentle movements. Perfect for starting your day with energy.',
+    category: 'mobility',
+    steps: [
+      { name: 'Neck Rolls', duration: 60, instruction: 'Slowly roll head in circles, both directions' },
+      { name: 'Shoulder Circles', duration: 60, instruction: 'Roll shoulders forward and backward' },
+      { name: 'Arm Swings', duration: 60, instruction: 'Swing arms across body and open wide' },
+      { name: 'Hip Circles', duration: 90, instruction: 'Hands on hips, circle hips clockwise then counter' },
+      { name: 'Leg Swings', duration: 90, instruction: 'Hold wall, swing leg forward and back' },
+      { name: 'Ankle Rolls', duration: 60, instruction: 'Lift foot, rotate ankle in circles' },
+      { name: 'Spinal Twist', duration: 90, instruction: 'Stand tall, twist torso left and right' }
+    ],
+    tags: ['morning', 'mobility', 'gentle']
+  },
+  {
+    id: 'quick-cardio',
+    name: 'Quick Cardio Burst',
+    duration: 10,
+    intensity: 'High',
+    equipment: 'None',
+    description: '10 minutes of high-energy cardio to boost mood and energy. Great when you\'re feeling good!',
+    category: 'cardio',
+    steps: [
+      { name: 'Warm Up', duration: 60, instruction: 'March in place, gradually increase pace' },
+      { name: 'Jumping Jacks', duration: 120, instruction: 'Jump with arms and legs opening and closing' },
+      { name: 'High Knees', duration: 90, instruction: 'Run in place, bringing knees up high' },
+      { name: 'Butt Kicks', duration: 90, instruction: 'Jog in place, kicking heels to glutes' },
+      { name: 'Mountain Climbers', duration: 90, instruction: 'Plank position, alternate bringing knees to chest' },
+      { name: 'Burpees', duration: 90, instruction: 'Squat, plank, push-up, jump up. Repeat!' },
+      { name: 'Cool Down', duration: 60, instruction: 'Slow march, deep breaths' }
+    ],
+    tags: ['energy', 'cardio', 'quick']
+  },
+  {
+    id: 'hiit-blast',
+    name: 'HIIT Power Blast',
+    duration: 25,
+    intensity: 'Very High',
+    equipment: 'None',
+    description: 'Intense interval training for maximum calorie burn. For when you\'re energized and ready to push!',
+    category: 'hiit',
+    steps: [
+      { name: 'Warm Up', duration: 120, instruction: 'Light jog and dynamic stretches' },
+      { name: 'Burpees', duration: 180, instruction: '30 sec work, 15 sec rest. Repeat 4x' },
+      { name: 'Jump Squats', duration: 180, instruction: '30 sec work, 15 sec rest. Repeat 4x' },
+      { name: 'Push-Ups', duration: 180, instruction: '30 sec work, 15 sec rest. Repeat 4x' },
+      { name: 'Plank Jacks', duration: 180, instruction: '30 sec work, 15 sec rest. Repeat 4x' },
+      { name: 'Mountain Climbers', duration: 180, instruction: '30 sec work, 15 sec rest. Repeat 4x' },
+      { name: 'Cool Down Stretch', duration: 180, instruction: 'Full body stretch, focus on breath' }
+    ],
+    tags: ['energy', 'hiit', 'intense']
+  },
+  {
+    id: 'strength-basic',
+    name: 'Bodyweight Strength',
+    duration: 30,
+    intensity: 'Medium',
+    equipment: 'None',
+    description: 'Build strength using your bodyweight. Balanced routine for all major muscle groups.',
+    category: 'strength',
+    steps: [
+      { name: 'Warm Up', duration: 180, instruction: 'Light cardio and joint mobility' },
+      { name: 'Push-Ups', duration: 240, instruction: '3 sets of 10-15 reps. Rest between sets.' },
+      { name: 'Squats', duration: 240, instruction: '3 sets of 15-20 reps. Keep form tight.' },
+      { name: 'Lunges', duration: 240, instruction: '3 sets of 10 per leg. Alternate legs.' },
+      { name: 'Plank Hold', duration: 180, instruction: '3 sets of 30-60 seconds. Keep core tight.' },
+      { name: 'Glute Bridges', duration: 180, instruction: '3 sets of 15 reps. Squeeze at top.' },
+      { name: 'Cool Down', duration: 180, instruction: 'Full body stretch and breathwork' }
+    ],
+    tags: ['strength', 'muscle', 'bodyweight']
+  },
+  {
+    id: 'walking-active',
+    name: 'Active Walking Routine',
+    duration: 20,
+    intensity: 'Low-Medium',
+    equipment: 'None',
+    description: 'Structured walking routine with intervals. Perfect for low step days or office breaks.',
+    category: 'walking',
+    steps: [
+      { name: 'Easy Pace', duration: 180, instruction: 'Walk at comfortable pace to warm up' },
+      { name: 'Brisk Walk', duration: 240, instruction: 'Increase pace, pump arms, breathe deeply' },
+      { name: 'Power Walk', duration: 180, instruction: 'Faster pace, feel your heart rate increase' },
+      { name: 'Easy Recovery', duration: 120, instruction: 'Slow down to recover' },
+      { name: 'Brisk Intervals', duration: 300, instruction: '1 min brisk, 1 min easy. Repeat 3x' },
+      { name: 'Cool Down', duration: 180, instruction: 'Gentle pace, focus on breathing' }
+    ],
+    tags: ['walking', 'cardio', 'accessible']
+  },
+  {
+    id: 'stress-relief',
+    name: 'Stress Relief Sequence',
+    duration: 15,
+    intensity: 'Very Low',
+    equipment: 'None',
+    description: 'Combination of breathing, gentle movement, and mindfulness to melt away stress.',
+    category: 'mindfulness',
+    steps: [
+      { name: 'Centering Breath', duration: 120, instruction: 'Sit comfortably, focus on natural breath' },
+      { name: 'Progressive Relaxation', duration: 240, instruction: 'Tense and release each muscle group' },
+      { name: 'Gentle Neck Stretches', duration: 90, instruction: 'Slowly stretch neck in all directions' },
+      { name: 'Shoulder Release', duration: 90, instruction: 'Roll shoulders, release tension' },
+      { name: 'Seated Twist', duration: 90, instruction: 'Gently twist spine, both sides' },
+      { name: 'Calming Visualization', duration: 180, instruction: 'Imagine a peaceful place. Breathe.' }
+    ],
+    tags: ['stress', 'mindfulness', 'relaxation']
+  },
+  {
+    id: 'core-strength',
+    name: 'Core Power Session',
+    duration: 15,
+    intensity: 'Medium-High',
+    equipment: 'Mat (optional)',
+    description: 'Targeted core workout to build stability and strength. Great for any fitness level.',
+    category: 'strength',
+    steps: [
+      { name: 'Warm Up', duration: 60, instruction: 'Light cardio and torso twists' },
+      { name: 'Plank', duration: 150, instruction: '3x 30-second holds. Rest 10 sec between' },
+      { name: 'Bicycle Crunches', duration: 120, instruction: '3 sets of 20 reps total' },
+      { name: 'Russian Twists', duration: 120, instruction: '3 sets of 20 twists' },
+      { name: 'Leg Raises', duration: 120, instruction: '3 sets of 10-12 reps' },
+      { name: 'Dead Bug', duration: 120, instruction: '3 sets of 12 reps' },
+      { name: 'Cool Down', duration: 90, instruction: 'Gentle stretches for abs and back' }
+    ],
+    tags: ['core', 'strength', 'stability']
+  },
+  {
+    id: 'energy-boost',
+    name: 'Quick Energy Boost',
+    duration: 8,
+    intensity: 'Medium',
+    equipment: 'None',
+    description: 'Short routine to shake off grogginess and boost energy. Perfect for afternoon slumps.',
+    category: 'energy',
+    steps: [
+      { name: 'Arm Circles', duration: 30, instruction: 'Large circles, forward then backward' },
+      { name: 'Jumping Jacks', duration: 60, instruction: 'Moderate pace, get blood flowing' },
+      { name: 'Bodyweight Squats', duration: 60, instruction: '15-20 reps, controlled motion' },
+      { name: 'Arm Swings', duration: 45, instruction: 'Swing arms vigorously across body' },
+      { name: 'High Knees', duration: 60, instruction: 'Bring knees up high, pump arms' },
+      { name: 'Deep Breathing', duration: 60, instruction: '5 deep breaths, exhale slowly' }
+    ],
+    tags: ['energy', 'quick', 'office']
+  },
+  {
+    id: 'flexibility-deep',
+    name: 'Deep Flexibility Stretch',
+    duration: 20,
+    intensity: 'Low',
+    equipment: 'Mat (optional)',
+    description: 'Comprehensive stretching routine to improve flexibility and reduce muscle tension.',
+    category: 'flexibility',
+    steps: [
+      { name: 'Neck & Shoulders', duration: 120, instruction: 'Gentle stretches for upper body' },
+      { name: 'Arm & Chest', duration: 120, instruction: 'Doorway stretch and tricep stretches' },
+      { name: 'Side Bends', duration: 90, instruction: 'Reach overhead, bend to each side' },
+      { name: 'Hip Flexors', duration: 150, instruction: 'Lunge position, feel stretch in hip' },
+      { name: 'Hamstrings', duration: 150, instruction: 'Seated or standing forward fold' },
+      { name: 'Quadriceps', duration: 120, instruction: 'Standing quad stretch, both legs' },
+      { name: 'Full Body Integration', duration: 120, instruction: 'Cat-cow and child\'s pose' }
+    ],
+    tags: ['flexibility', 'recovery', 'stretching']
+  },
+  {
+    id: 'dance-cardio',
+    name: 'Feel-Good Dance Cardio',
+    duration: 20,
+    intensity: 'Medium',
+    equipment: 'None',
+    description: 'Fun, energetic dance-inspired movements. Boost mood through joyful movement!',
+    category: 'cardio',
+    steps: [
+      { name: 'Warm Up Groove', duration: 120, instruction: 'Sway side to side, loosen up' },
+      { name: 'Step Touch', duration: 150, instruction: 'Step and touch with arms moving' },
+      { name: 'Grapevine', duration: 150, instruction: 'Step side, behind, side, touch' },
+      { name: 'Knee Lifts', duration: 120, instruction: 'Alternate knee lifts with rhythm' },
+      { name: 'Shimmy Shoulders', duration: 120, instruction: 'Shake shoulders while stepping' },
+      { name: 'Hip Sways', duration: 120, instruction: 'Sway hips side to side freely' },
+      { name: 'Free Dance', duration: 180, instruction: 'Move however feels good!' },
+      { name: 'Cool Down', duration: 90, instruction: 'Slow movements, catch your breath' }
+    ],
+    tags: ['cardio', 'fun', 'mood-boost']
+  }
+];
+
+// ═══════════════════════════════════════════════════════════════════
+// STATE MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════
+
+let appState = {
+  mood: null,
+  stress: 5,
+  sleep: 7,
+  hr: 70,
+  steps: 3000,
+  toggles: {
+    'time-10': false,
+    'time-20': false,
+    'low-intensity': false,
+    'guided': false
+  },
+  context: '',
+  currentRecommendation: null,
+  simulateMode: false
+};
+
+let workoutState = {
+  active: false,
+  currentStep: 0,
+  isPaused: false,
+  timeRemaining: 0,
+  timerInterval: null
+};
+
+// ═══════════════════════════════════════════════════════════════════
+// RECOMMENDATION ENGINE
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Core recommendation algorithm - maps user state to optimal workout
+ * Rules are evaluated in priority order (first match wins)
+ * @returns {Object} Recommended workout with reason explanation
+ */
+function getRecommendation() {
+  const { mood, stress, sleep, hr, steps, toggles, context } = appState;
+  
+  let reason = [];
+  let workout = null;
+  
+  // RULE 1: High stress + anxiety = calming exercises
+  if (stress >= THRESHOLDS.HIGH_STRESS && (mood === 'anxious' || mood === 'stressed')) {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'breathing-calm' || w.id === 'stress-relief');
+    reason.push(`Your stress level (${stress}/10) and ${mood} mood indicate you need calming activities`);
+    reason.push('Breathing exercises help activate your parasympathetic nervous system');
+  }
+  
+  // RULE 2: Tired + low sleep = restorative
+  else if (mood === 'tired' && sleep < THRESHOLDS.LOW_SLEEP) {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'gentle-yoga' || w.id === 'flexibility-deep');
+    reason.push(`Only ${sleep} hours of sleep detected - your body needs gentle recovery`);
+    reason.push('Restorative yoga helps restore energy without exhausting you further');
+  }
+  
+  // RULE 3: Low energy + prefer low intensity
+  else if (toggles['low-intensity'] && (mood === 'tired' || mood === 'neutral')) {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'morning-mobility' || w.id === 'walking-active');
+    reason.push('You prefer low intensity and your energy is moderate');
+    reason.push('Gentle movement can boost energy without draining you');
+  }
+  
+  // RULE 4: Very happy + low stress + time = high intensity
+  else if ((mood === 'very-happy' || mood === 'happy') && stress < 5 && toggles['time-20']) {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'hiit-blast' || w.id === 'strength-basic');
+    reason.push(`Great mood (${mood}) and low stress (${stress}/10) - you're primed for intense exercise!`);
+    reason.push('High intensity workouts amplify positive mood and build strength');
+  }
+  
+  // RULE 5: Low steps = need movement
+  else if (steps < THRESHOLDS.LOW_STEPS) {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'walking-active' || w.id === 'energy-boost');
+    reason.push(`Only ${steps.toLocaleString()} steps today - let's get you moving`);
+    reason.push('Walking or light cardio will boost circulation and energy');
+  }
+  
+  // RULE 6: Quick time constraint
+  else if (toggles['time-10']) {
+    const quickWorkouts = WORKOUT_TEMPLATES.filter(w => w.duration <= 10);
+    workout = quickWorkouts[Math.floor(Math.random() * quickWorkouts.length)];
+    reason.push('You only have 10 minutes - here\'s a quick but effective workout');
+    reason.push('Short sessions are perfect for busy days');
+  }
+  
+  // RULE 7: Moderate stress = active stress relief
+  else if (stress >= 5 && stress < THRESHOLDS.HIGH_STRESS) {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'dance-cardio' || w.id === 'quick-cardio');
+    reason.push(`Moderate stress (${stress}/10) can be reduced through active movement`);
+    reason.push('Cardio releases endorphins and burns off stress hormones');
+  }
+  
+  // RULE 8: Happy + energy = fun workout
+  else if (mood === 'happy' || mood === 'very-happy') {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'dance-cardio' || w.id === 'quick-cardio');
+    reason.push(`Your positive mood (${mood}) is perfect for energetic exercise`);
+    reason.push('Fun workouts amplify good feelings and boost endorphins further');
+  }
+  
+  // RULE 9: Neutral + balanced routine
+  else if (mood === 'neutral') {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'core-strength' || w.id === 'bodyweight-strength');
+    reason.push('Neutral mood means you can handle balanced, moderate intensity');
+    reason.push('Strength training builds consistency without emotional extremes');
+  }
+  
+  // DEFAULT: Balanced routine
+  else {
+    workout = WORKOUT_TEMPLATES.find(w => w.id === 'morning-mobility');
+    reason.push('Based on your overall profile, a balanced routine is best');
+    reason.push('Mobility work is universally beneficial');
+  }
+  
+  // Add context-based reasoning
+  if (context && context.toLowerCase().includes('office')) {
+    reason.push('Office-friendly exercises selected for your workspace');
+  }
+  if (context && context.toLowerCase().includes('sore')) {
+    reason.push('Adjusted for soreness recovery');
+  }
+  
+  return {
+    workout,
+    reason: reason.join('. ') + '.'
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// ADAPTIVE MESSAGING
+// ═══════════════════════════════════════════════════════════════════
+
+function getAdaptiveMessage(mood) {
+  const messages = {
+    'very-happy': '🌟 Amazing energy today! Let\'s channel that positivity into an awesome workout!',
+    'happy': '😊 You\'re in a great place! Perfect time to build some healthy momentum.',
+    'neutral': '👍 Steady and balanced. Let\'s find a workout that matches your energy.',
+    'tired': '💤 Feeling low energy? That\'s okay. We\'ll find something gentle and restorative.',
+    'stressed': '🌊 I see you\'re stressed. Let\'s find some relief through mindful movement.',
+    'anxious': '🕊️ Take a breath. We\'ll work together to calm your nervous system.'
+  };
+  return messages[mood] || 'Let\'s find the perfect workout for you today.';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// HISTORY & PERSISTENCE
+// ═══════════════════════════════════════════════════════════════════
+
+function saveSession(workout, feedback = null) {
+  const history = getHistory();
+  history.push({
+    timestamp: Date.now(),
+    date: new Date().toISOString(),
+    mood: appState.mood,
+    stress: appState.stress,
+    sleep: appState.sleep,
+    workout: workout.name,
+    workoutId: workout.id,
+    duration: workout.duration,
+    feedback: feedback
+  });
+  localStorage.setItem('mindfit_history', JSON.stringify(history));
+  renderHistory();
+  renderMoodChart();
+}
+
+function getHistory() {
+  const data = localStorage.getItem('mindfit_history');
+  return data ? JSON.parse(data) : [];
+}
+
+function updateFeedback(index, feedback) {
+  const history = getHistory();
+  if (history[index]) {
+    history[index].feedback = feedback;
+    localStorage.setItem('mindfit_history', JSON.stringify(history));
+    renderHistory();
+  }
+}
+
+function clearHistory() {
+  if (confirm('Are you sure you want to clear all history? This cannot be undone.')) {
+    localStorage.removeItem('mindfit_history');
+    renderHistory();
+    renderMoodChart();
+  }
+}
+
+function exportHistory() {
+  const history = getHistory();
+  if (history.length === 0) {
+    alert('No history to export yet. Complete a workout first!');
+    return;
+  }
+  
+  // CSV format
+  let csv = 'Date,Mood,Stress,Sleep,Workout,Duration,Feedback\n';
+  history.forEach(session => {
+    const date = new Date(session.timestamp).toLocaleString();
+    csv += `"${date}","${session.mood}",${session.stress},${session.sleep},"${session.workout}",${session.duration},"${session.feedback || 'none'}"\n`;
+  });
+  
+  // Download
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `mindfit-history-${Date.now()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// UI RENDERING
+// ═══════════════════════════════════════════════════════════════════
+
+function renderHistory() {
+  const container = document.getElementById('historyTimeline');
+  const history = getHistory();
+  
+  if (history.length === 0) {
+    container.innerHTML = '<p style="color: var(--text-muted); text-align: center;">No workout history yet. Complete your first workout!</p>';
+    return;
+  }
+  
+  // Show last 5 sessions
+  const recent = history.slice(-5).reverse();
+  container.innerHTML = recent.map((session, idx) => {
+    const actualIndex = history.length - 1 - idx;
+    const date = new Date(session.timestamp);
+    const emoji = getMoodEmoji(session.mood);
+    return `
+      <div class="timeline-item">
+        <div class="timeline-icon">${emoji}</div>
+        <div class="timeline-content">
+          <div class="timeline-date">${date.toLocaleDateString()} at ${date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+          <div class="timeline-title">${session.workout}</div>
+          <div style="font-size: 0.8125rem; color: var(--text-muted);">
+            ${session.duration} min • Stress: ${session.stress}/10 • Sleep: ${session.sleep}h
+          </div>
+          <div class="feedback-btns">
+            <button class="btn-sm ${session.feedback === 'up' ? 'btn' : 'btn-secondary'}" 
+                    onclick="updateFeedback(${actualIndex}, 'up')" 
+                    aria-label="Thumbs up">
+              👍
+            </button>
+            <button class="btn-sm ${session.feedback === 'down' ? 'btn' : 'btn-secondary'}" 
+                    onclick="updateFeedback(${actualIndex}, 'down')"
+                    aria-label="Thumbs down">
+              👎
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderMoodChart() {
+  const canvas = document.getElementById('moodChart');
+  const ctx = canvas.getContext('2d');
+  const history = getHistory();
+  
+  // Clear canvas
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  if (history.length === 0) {
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-muted');
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Complete workouts to see mood trends', canvas.width / 2, canvas.height / 2);
+    return;
+  }
+  
+  // Get last 7 sessions
+  const recent = history.slice(-7);
+  const moodValues = {
+    'very-happy': 5,
+    'happy': 4,
+    'neutral': 3,
+    'tired': 2,
+    'stressed': 2,
+    'anxious': 1
+  };
+  
+  const data = recent.map(s => moodValues[s.mood] || 3);
+  const maxValue = 5;
+  const padding = 40;
+  const chartWidth = canvas.width - padding * 2;
+  const chartHeight = canvas.height - padding * 2;
+  const barWidth = chartWidth / data.length;
+  
+  // Get colors from CSS
+  const primaryColor = getComputedStyle(document.body).getPropertyValue('--primary').trim();
+  const textColor = getComputedStyle(document.body).getPropertyValue('--text').trim();
+  const mutedColor = getComputedStyle(document.body).getPropertyValue('--text-muted').trim();
+  
+  // Draw bars
+  data.forEach((value, idx) => {
+    const barHeight = (value / maxValue) * chartHeight;
+    const x = padding + idx * barWidth + barWidth * 0.2;
+    const y = padding + chartHeight - barHeight;
+    const width = barWidth * 0.6;
+    
+    ctx.fillStyle = primaryColor;
+    ctx.fillRect(x, y, width, barHeight);
+    
+    // Draw emoji
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(getMoodEmoji(recent[idx].mood), x + width / 2, padding + chartHeight + 20);
+  });
+  
+  // Draw title
+  ctx.fillStyle = textColor;
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Mood Trend (Last 7 Sessions)', padding, padding - 15);
+  
+  // Draw axis labels
+  ctx.fillStyle = mutedColor;
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('Better', padding - 5, padding + 10);
+  ctx.fillText('Mood', padding - 5, padding + chartHeight);
+}
+
+function getMoodEmoji(mood) {
+  const emojis = {
+    'very-happy': '😄',
+    'happy': '😊',
+    'neutral': '😐',
+    'tired': '😴',
+    'stressed': '😰',
+    'anxious': '😟'
+  };
+  return emojis[mood] || '😐';
+}
+
+function renderWorkoutLibrary() {
+  const container = document.getElementById('workoutLibrary');
+  container.innerHTML = WORKOUT_TEMPLATES.map(workout => `
+    <div class="workout-card" onclick="viewWorkoutDetails('${workout.id}')" 
+         role="button" tabindex="0" 
+         onkeypress="if(event.key==='Enter') viewWorkoutDetails('${workout.id}')">
+      <h4>${workout.name}</h4>
+      <p>${workout.description}</p>
+      <div class="workout-meta">
+        <span class="meta-item">⏱ ${workout.duration} min</span>
+        <span class="meta-item">⚡ ${workout.intensity}</span>
+        <span class="meta-item">🏋️ ${workout.equipment}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function viewWorkoutDetails(workoutId) {
+  const workout = WORKOUT_TEMPLATES.find(w => w.id === workoutId);
+  if (!workout) return;
+  
+  appState.currentRecommendation = {
+    workout,
+    reason: `You selected this from the library. ${workout.description}`
+  };
+  
+  displayRecommendation();
+  document.getElementById('recommendationCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+function displayRecommendation() {
+  const { workout, reason } = appState.currentRecommendation;
+  
+  document.getElementById('recWorkoutName').textContent = workout.name;
+  document.getElementById('recDuration').textContent = `${workout.duration} min`;
+  document.getElementById('recIntensity').textContent = workout.intensity;
+  document.getElementById('recEquipment').textContent = workout.equipment;
+  document.getElementById('recDescription').textContent = workout.description;
+  document.getElementById('recReason').textContent = reason;
+  
+  document.getElementById('recommendationCard').classList.remove('hidden');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// GUIDED WORKOUT EXPERIENCE
+// ═══════════════════════════════════════════════════════════════════
+
+let speechSynthesis = null;
+let speechSupported = false;
+
+function initSpeech() {
+  if ('speechSynthesis' in window) {
+    speechSynthesis = window.speechSynthesis;
+    speechSupported = true;
+  }
+}
+
+function speak(text) {
+  if (!speechSupported || !appState.toggles['guided']) return;
+  
+  speechSynthesis.cancel(); // Cancel any ongoing speech
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 0.9;
+  utterance.pitch = 1;
+  utterance.volume = 0.8;
+  speechSynthesis.speak(utterance);
+}
+
+function startGuidedWorkout() {
+  const { workout } = appState.currentRecommendation;
+  if (!workout) return;
+  
+  workoutState = {
+    active: true,
+    currentStep: 0,
+    isPaused: false,
+    timeRemaining: workout.steps[0].duration,
+    timerInterval: null
+  };
+  
+  document.getElementById('guidedView').classList.add('active');
+  document.body.style.overflow = 'hidden';
+  
+  updateGuidedUI();
+  startTimer();
+  
+  if (appState.toggles['guided']) {
+    speak(`Starting ${workout.name}. ${workout.steps[0].instruction}`);
+  }
+}
+
+function updateGuidedUI() {
+  const { workout } = appState.currentRecommendation;
+  const step = workout.steps[workoutState.currentStep];
+  
+  document.getElementById('stepInstruction').textContent = step.name;
+  document.getElementById('stepDetails').textContent = step.instruction;
+  
+  // Calculate progress
+  const totalSteps = workout.steps.length;
+  const progress = ((workoutState.currentStep) / totalSteps) * 100;
+  document.getElementById('workoutProgress').style.width = progress + '%';
+  
+  // Update buttons
+  document.getElementById('prevStepBtn').disabled = workoutState.currentStep === 0;
+  document.getElementById('nextStepBtn').disabled = workoutState.currentStep === totalSteps - 1;
+}
+
+function startTimer() {
+  clearInterval(workoutState.timerInterval);
+  
+  workoutState.timerInterval = setInterval(() => {
+    if (workoutState.isPaused) return;
+    
+    workoutState.timeRemaining--;
+    
+    const minutes = Math.floor(workoutState.timeRemaining / 60);
+    const seconds = workoutState.timeRemaining % 60;
+    document.getElementById('timer').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    
+    // Voice cues
+    if (workoutState.timeRemaining === 10 && appState.toggles['guided']) {
+      speak('10 seconds remaining');
+    }
+    
+    if (workoutState.timeRemaining <= 0) {
+      nextStep();
+    }
+  }, 1000);
+}
+
+function nextStep() {
+  const { workout } = appState.currentRecommendation;
+  
+  if (workoutState.currentStep < workout.steps.length - 1) {
+    workoutState.currentStep++;
+    workoutState.timeRemaining = workout.steps[workoutState.currentStep].duration;
+    updateGuidedUI();
+    
+    if (appState.toggles['guided']) {
+      const step = workout.steps[workoutState.currentStep];
+      speak(`Next: ${step.name}. ${step.instruction}`);
+    }
+  } else {
+    // Workout complete
+    completeWorkout();
+  }
+}
+
+function prevStep() {
+  if (workoutState.currentStep > 0) {
+    workoutState.currentStep--;
+    workoutState.timeRemaining = workout.steps[workoutState.currentStep].duration;
+    updateGuidedUI();
+    
+    if (appState.toggles['guided']) {
+      const step = workout.steps[workoutState.currentStep];
+      speak(`${step.name}. ${step.instruction}`);
+    }
+  }
+}
+
+function togglePause() {
+  workoutState.isPaused = !workoutState.isPaused;
+  const btn = document.getElementById('playPauseBtn');
+  btn.textContent = workoutState.isPaused ? '▶️ Resume' : '⏸ Pause';
+  
+  if (appState.toggles['guided']) {
+    speak(workoutState.isPaused ? 'Paused' : 'Resumed');
+  }
+}
+
+function closeGuidedWorkout() {
+  if (!workoutState.isPaused && workoutState.active) {
+    if (!confirm('Are you sure you want to stop the workout?')) {
+      return;
+    }
+  }
+  
+  clearInterval(workoutState.timerInterval);
+  workoutState.active = false;
+  document.getElementById('guidedView').classList.remove('active');
+  document.body.style.overflow = '';
+  
+  if (speechSupported) {
+    speechSynthesis.cancel();
+  }
+}
+
+function completeWorkout() {
+  clearInterval(workoutState.timerInterval);
+  
+  if (appState.toggles['guided']) {
+    speak('Workout complete! Great job!');
+  }
+  
+  alert('🎉 Workout Complete! Great job!\n\nHow did it feel? Leave feedback in your history.');
+  
+  saveSession(appState.currentRecommendation.workout);
+  closeGuidedWorkout();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// DEMO MODE & SIMULATION
+// ═══════════════════════════════════════════════════════════════════
+
+function simulateSensorData() {
+  appState.simulateMode = !appState.simulateMode;
+  
+  if (appState.simulateMode) {
+    document.getElementById('simulateBtn').textContent = '🔴 Stop Simulation';
+    
+    // Generate sample data
+    appState.sleep = (Math.random() * 4 + 5).toFixed(1); // 5-9 hours
+    appState.hr = Math.floor(Math.random() * 30 + 60); // 60-90 bpm
+    appState.steps = Math.floor(Math.random() * 8000 + 1000); // 1000-9000
+    appState.stress = Math.floor(Math.random() * 8 + 2); // 2-10
+    
+    document.getElementById('sleepInput').value = appState.sleep;
+    document.getElementById('hrInput').value = appState.hr;
+    document.getElementById('stepsInput').value = appState.steps;
+    document.getElementById('stressSlider').value = appState.stress;
+    document.getElementById('stressValue').textContent = appState.stress;
+    
+    // Auto-select random mood
+    const moods = ['very-happy', 'happy', 'neutral', 'tired', 'stressed', 'anxious'];
+    const randomMood = moods[Math.floor(Math.random() * moods.length)];
+    selectMood(randomMood);
+  } else {
+    document.getElementById('simulateBtn').textContent = '📊 Simulate Data';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EVENT HANDLERS
+// ═══════════════════════════════════════════════════════════════════
+
+function selectMood(mood) {
+  appState.mood = mood;
+  
+  // Update UI
+  document.querySelectorAll('.mood-btn').forEach(btn => {
+    btn.classList.remove('active');
+    btn.setAttribute('aria-checked', 'false');
+    btn.tabIndex = -1;
+  });
+  
+  const selected = document.querySelector(`[data-mood="${mood}"]`);
+  if (selected) {
+    selected.classList.add('active');
+    selected.setAttribute('aria-checked', 'true');
+    selected.tabIndex = 0;
+  }
+  
+  // Show adaptive message
+  const message = getAdaptiveMessage(mood);
+  const msgEl = document.getElementById('adaptiveMessage');
+  msgEl.textContent = message;
+  msgEl.style.display = 'block';
+}
+
+function handleRecommendation() {
+  if (!appState.mood) {
+    alert('Please select your mood first!');
+    return;
+  }
+  
+  const recommendation = getRecommendation();
+  appState.currentRecommendation = recommendation;
+  displayRecommendation();
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const currentTheme = html.getAttribute('data-theme');
+  const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', newTheme);
+  localStorage.setItem('mindfit_theme', newTheme);
+  
+  // Re-render chart with new colors
+  setTimeout(() => renderMoodChart(), 100);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// INITIALIZATION
+// ═══════════════════════════════════════════════════════════════════
+
+function init() {
+  // Load theme
+  const savedTheme = localStorage.getItem('mindfit_theme') || 'light';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+  
+  // Initialize speech
+  initSpeech();
+  
+  // Render initial UI
+  renderWorkoutLibrary();
+  renderHistory();
+  renderMoodChart();
+  
+  // Hide adaptive message initially
+  document.getElementById('adaptiveMessage').style.display = 'none';
+  
+  // Event Listeners
+  
+  // Theme toggle
+  document.getElementById('themeToggle').addEventListener('click', toggleTheme);
+  
+  // Info modal
+  document.getElementById('infoBtn').addEventListener('click', () => {
+    document.getElementById('infoModal').classList.add('active');
+  });
+  document.getElementById('closeModalBtn').addEventListener('click', () => {
+    document.getElementById('infoModal').classList.remove('active');
+  });
+  document.getElementById('infoModal').addEventListener('click', (e) => {
+    if (e.target.id === 'infoModal') {
+      document.getElementById('infoModal').classList.remove('active');
+    }
+  });
+  
+  // Mood selection
+  document.querySelectorAll('.mood-btn').forEach(btn => {
+    btn.addEventListener('click', () => selectMood(btn.dataset.mood));
+    btn.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectMood(btn.dataset.mood);
+      }
+    });
+  });
+  
+  // Stress slider
+  document.getElementById('stressSlider').addEventListener('input', (e) => {
+    appState.stress = parseInt(e.target.value);
+    document.getElementById('stressValue').textContent = appState.stress;
+    e.target.setAttribute('aria-valuenow', appState.stress);
+  });
+  
+  // Biometric inputs
+  document.getElementById('sleepInput').addEventListener('change', (e) => {
+    appState.sleep = parseFloat(e.target.value);
+  });
+  document.getElementById('hrInput').addEventListener('change', (e) => {
+    appState.hr = parseInt(e.target.value);
+  });
+  document.getElementById('stepsInput').addEventListener('change', (e) => {
+    appState.steps = parseInt(e.target.value);
+  });
+  
+  // Context toggles
+  document.querySelectorAll('.toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const toggle = btn.dataset.toggle;
+      appState.toggles[toggle] = !appState.toggles[toggle];
+      btn.classList.toggle('active');
+      btn.setAttribute('aria-checked', appState.toggles[toggle]);
+    });
+  });
+  
+  // Context input
+  document.getElementById('contextInput').addEventListener('input', (e) => {
+    appState.context = e.target.value;
+  });
+  
+  // Simulate button
+  document.getElementById('simulateBtn').addEventListener('click', simulateSensorData);
+  
+  // Get recommendation
+  document.getElementById('getRecommendationBtn').addEventListener('click', handleRecommendation);
+  
+  // Start workout
+  document.getElementById('startWorkoutBtn').addEventListener('click', startGuidedWorkout);
+  
+  // Show steps
+  document.getElementById('showStepsBtn').addEventListener('click', () => {
+    if (!appState.currentRecommendation) return;
+    const { workout } = appState.currentRecommendation;
+    const steps = workout.steps.map((s, i) => `${i + 1}. ${s.name} (${s.duration}s): ${s.instruction}`).join('\n');
+    alert(`Workout Steps:\n\n${steps}`);
+  });
+  
+  // Guided workout controls
+  document.getElementById('closeGuidedBtn').addEventListener('click', closeGuidedWorkout);
+  document.getElementById('playPauseBtn').addEventListener('click', togglePause);
+  document.getElementById('nextStepBtn').addEventListener('click', nextStep);
+  document.getElementById('prevStepBtn').addEventListener('click', prevStep);
+  
+  // History actions
+  document.getElementById('exportBtn').addEventListener('click', exportHistory);
+  document.getElementById('clearDataBtn').addEventListener('click', clearHistory);
+  
+  // Keyboard navigation for mood (arrow keys)
+  document.addEventListener('keydown', (e) => {
+    const focused = document.activeElement;
+    if (focused && focused.classList.contains('mood-btn')) {
+      const buttons = Array.from(document.querySelectorAll('.mood-btn'));
+      const currentIndex = buttons.indexOf(focused);
+      
+      let newIndex = currentIndex;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        newIndex = (currentIndex + 1) % buttons.length;
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        newIndex = (currentIndex - 1 + buttons.length) % buttons.length;
+      }
+      
+      if (newIndex !== currentIndex) {
+        buttons[newIndex].focus();
+        e.preventDefault();
+      }
+    }
+  });
+  
+  console.log('✨ MindFit initialized successfully!');
+  console.log('📊 To run self-checks, use: runTests()');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// BASIC UNIT TESTS (BONUS)
+// ═══════════════════════════════════════════════════════════════════
+
+function runTests() {
+  console.log('🧪 Running MindFit Self-Check Tests...\n');
+  
+  let passed = 0;
+  let failed = 0;
+  
+  // Test 1: High stress + anxious -> calming workout
+  appState.mood = 'anxious';
+  appState.stress = 8;
+  const result1 = getRecommendation();
+  if (result1.workout && (result1.workout.id === 'breathing-calm' || result1.workout.id === 'stress-relief')) {
+    console.log('✅ Test 1 PASSED: High stress + anxious -> calming workout');
+    passed++;
+  } else {
+    console.log('❌ Test 1 FAILED: Expected calming workout, got', result1.workout?.id);
+    failed++;
+  }
+  
+  // Test 2: Tired + low sleep -> restorative
+  appState.mood = 'tired';
+  appState.sleep = 5;
+  appState.stress = 4;
+  const result2 = getRecommendation();
+  if (result2.workout && (result2.workout.id === 'gentle-yoga' || result2.workout.id === 'flexibility-deep')) {
+    console.log('✅ Test 2 PASSED: Tired + low sleep -> restorative');
+    passed++;
+  } else {
+    console.log('❌ Test 2 FAILED: Expected restorative workout, got', result2.workout?.id);
+    failed++;
+  }
+  
+  // Test 3: Very happy + low stress + time -> intense
+  appState.mood = 'very-happy';
+  appState.stress = 3;
+  appState.sleep = 8;
+  appState.toggles['time-20'] = true;
+  const result3 = getRecommendation();
+  if (result3.workout && (result3.workout.id === 'hiit-blast' || result3.workout.id === 'strength-basic')) {
+    console.log('✅ Test 3 PASSED: Happy + low stress + time -> intense');
+    passed++;
+  } else {
+    console.log('❌ Test 3 FAILED: Expected intense workout, got', result3.workout?.id);
+    failed++;
+  }
+  
+  // Test 4: Low steps -> movement workout
+  appState.mood = 'neutral';
+  appState.steps = 2000;
+  appState.toggles['time-20'] = false;
+  const result4 = getRecommendation();
+  if (result4.workout && (result4.workout.id === 'walking-active' || result4.workout.id === 'energy-boost')) {
+    console.log('✅ Test 4 PASSED: Low steps -> movement workout');
+    passed++;
+  } else {
+    console.log('❌ Test 4 FAILED: Expected walking/energy workout, got', result4.workout?.id);
+    failed++;
+  }
+  
+  // Test 5: All workouts have required fields
+  const allValid = WORKOUT_TEMPLATES.every(w => 
+    w.id && w.name && w.duration && w.intensity && w.steps && w.steps.length > 0
+  );
+  if (allValid) {
+    console.log('✅ Test 5 PASSED: All workouts have valid structure');
+    passed++;
+  } else {
+    console.log('❌ Test 5 FAILED: Some workouts missing required fields');
+    failed++;
+  }
+  
+  console.log(`\n📊 Test Results: ${passed} passed, ${failed} failed`);
+  console.log(failed === 0 ? '🎉 All tests passed!' : '⚠️ Some tests failed');
+  
+  // Reset state
+  appState = {
+    mood: null,
+    stress: 5,
+    sleep: 7,
+    hr: 70,
+    steps: 3000,
+    toggles: {
+      'time-10': false,
+      'time-20': false,
+      'low-intensity': false,
+      'guided': false
+    },
+    context: '',
+    currentRecommendation: null,
+    simulateMode: false
+  };
+}
+
+// Make runTests available globally
+window.runTests = runTests;
+
+// Start the app
+document.addEventListener('DOMContentLoaded', init);
+</script>
+
+</body>
+</html>
